@@ -1,7 +1,11 @@
 import { useState } from 'react'
-import { ArrowLeft, ChevronDown, Eye, EyeOff, KeyRound, Lock, LogIn, Mail, ShieldCheck, Sparkles } from 'lucide-react'
+import {
+  ArrowLeft, ChevronDown, Eye, EyeOff, Globe, KeyRound, Lock, LogIn, Mail, ShieldCheck,
+  Sparkles,
+} from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card'
+import { getApiBaseUrl, setCustomApiBaseUrl } from '@/lib/apiBase'
 import { getAdminSyncToken, isAdminAuthed, isMfaServerEnabled, loginAdmin, logoutAdmin } from '@/lib/adminAuth'
 
 export { getAdminSyncToken, isAdminAuthed, loginAdmin, logoutAdmin }
@@ -12,16 +16,26 @@ export function Login({ onLogin }: { onLogin: () => void }) {
   const [totp, setTotp] = useState('')
   const [mfaPrompt, setMfaPrompt] = useState(() => isMfaServerEnabled())
   const [showPass, setShowPass] = useState(false)
-  const [showAdvanced, setShowAdvanced] = useState(false)
+  const [showAdvanced, setShowAdvanced] = useState(() => Boolean(getApiBaseUrl()))
   const [syncToken, setSyncToken] = useState('')
+  const [apiBaseInput, setApiBaseInput] = useState(() => getApiBaseUrl())
   const [submitting, setSubmitting] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (submitting) return
-    setSubmitting(true)
     setErrorMsg(null)
+
+    if (apiBaseInput.trim() !== getApiBaseUrl()) {
+      const saved = setCustomApiBaseUrl(apiBaseInput)
+      if (!saved.ok) {
+        setErrorMsg(saved.error || 'Invalid Backend API URL.')
+        return
+      }
+    }
+
+    setSubmitting(true)
     const result = await loginAdmin(email, password, syncToken, totp)
     setSubmitting(false)
     if (result.status === 'ok') {
@@ -37,10 +51,18 @@ export function Login({ onLogin }: { onLogin: () => void }) {
       setErrorMsg(result.message || 'Too many failed attempts. Please wait before retrying.')
       return
     }
+    if (result.status === 'no_backend') {
+      setShowAdvanced(true)
+      setErrorMsg(
+        result.message ||
+          'No API backend connected here. Deploy the included api/ folder (e.g. on Vercel) and paste its HTTPS URL below.'
+      )
+      return
+    }
     if (result.status === 'unconfigured') {
-      setErrorMsg('Server authentication is not configured. Set ADMIN_PASSWORD_HASH or ADMIN_PASSWORD.')
+      setErrorMsg('Server authentication is not configured. Set ADMIN_PASSWORD_HASH or ADMIN_PASSWORD on the API host.')
     } else if (result.status === 'network') {
-      setErrorMsg('Unable to reach authentication server. Please try again.')
+      setErrorMsg('Unable to reach authentication server. Verify the Backend API URL or try again.')
     } else {
       setErrorMsg('Invalid email or passcode. Check your credentials and try again.')
     }
@@ -146,7 +168,7 @@ export function Login({ onLogin }: { onLogin: () => void }) {
                 className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
               >
                 <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showAdvanced ? 'rotate-180' : ''}`} />
-                Server sync token (optional)
+                Backend API URL &amp; token
               </button>
               {!mfaPrompt && (
                 <button
@@ -160,15 +182,27 @@ export function Login({ onLogin }: { onLogin: () => void }) {
             </div>
 
             {showAdvanced && (
-              <div className="relative">
-                <KeyRound className="h-4 w-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                <input
-                  type="password"
-                  placeholder="Custom CONTENT_ADMIN_TOKEN if set"
-                  value={syncToken}
-                  onChange={(e) => setSyncToken(e.target.value)}
-                  className="w-full pl-10 pr-3 py-2 rounded-xl border border-border/60 bg-background/70 text-foreground text-xs outline-none focus:ring-2 focus:ring-primary/30"
-                />
+              <div className="space-y-2.5">
+                <div className="relative">
+                  <Globe className="h-4 w-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                  <input
+                    type="url"
+                    placeholder="Backend API URL (e.g. https://your-api.vercel.app)"
+                    value={apiBaseInput}
+                    onChange={(e) => setApiBaseInput(e.target.value)}
+                    className="w-full pl-10 pr-3 py-2 rounded-xl border border-border/60 bg-background/70 text-foreground text-xs outline-none focus:ring-2 focus:ring-primary/30"
+                  />
+                </div>
+                <div className="relative">
+                  <KeyRound className="h-4 w-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                  <input
+                    type="password"
+                    placeholder="Optional CONTENT_ADMIN_TOKEN if set"
+                    value={syncToken}
+                    onChange={(e) => setSyncToken(e.target.value)}
+                    className="w-full pl-10 pr-3 py-2 rounded-xl border border-border/60 bg-background/70 text-foreground text-xs outline-none focus:ring-2 focus:ring-primary/30"
+                  />
+                </div>
               </div>
             )}
 

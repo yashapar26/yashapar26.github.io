@@ -6,6 +6,7 @@ import {
 import { Button } from '@/components/ui/Button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Switch } from '@/components/ui/Switch'
+import { apiUrl, getApiCredentialsMode } from '@/lib/apiBase'
 import {
   getAdminMutationHeaders, isMfaServerEnabled, logoutAdmin, reauthenticateAdmin, syncCsrfToken,
 } from '@/lib/adminAuth'
@@ -109,9 +110,9 @@ export function SecurityTab({ notify }: { notify: NotifyFn }) {
     setLoading(true)
     setErr('')
     try {
-      const res = await fetch('/api/security', {
+      const res = await fetch(apiUrl('/api/security'), {
         headers: getAdminMutationHeaders(),
-        credentials: 'same-origin',
+        credentials: getApiCredentialsMode(),
       })
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string }
@@ -163,10 +164,10 @@ export function SecurityTab({ notify }: { notify: NotifyFn }) {
 
     let keys = draftKeys
     if (!keys) {
-      const prevRes = await fetch('/api/security', {
+      const prevRes = await fetch(apiUrl('/api/security'), {
         method: 'POST',
         headers: getAdminMutationHeaders({ 'Content-Type': 'application/json' }),
-        credentials: 'same-origin',
+        credentials: getApiCredentialsMode(),
         body: JSON.stringify({ action: 'preview_setup_keys' }),
       })
       if (!prevRes.ok) {
@@ -178,10 +179,10 @@ export function SecurityTab({ notify }: { notify: NotifyFn }) {
       setDraftKeys(keys)
     }
 
-    const res = await fetch('/api/security', {
+    const res = await fetch(apiUrl('/api/security'), {
       method: 'POST',
       headers: getAdminMutationHeaders({ 'Content-Type': 'application/json' }),
-      credentials: 'same-origin',
+      credentials: getApiCredentialsMode(),
       body: JSON.stringify({
         action: 'apply_local_env',
         email: adminEmail.trim(),
@@ -220,10 +221,10 @@ export function SecurityTab({ notify }: { notify: NotifyFn }) {
     setActionErr('')
 
     const tryPost = async () =>
-      fetch('/api/security', {
+      fetch(apiUrl('/api/security'), {
         method: 'POST',
         headers: getAdminMutationHeaders({ 'Content-Type': 'application/json' }),
-        credentials: 'same-origin',
+        credentials: getApiCredentialsMode(),
         body: JSON.stringify({ action: pendingAction }),
       })
 
@@ -524,10 +525,10 @@ export function SecurityTab({ notify }: { notify: NotifyFn }) {
                                 setWizardErr(step.error || 'Verification failed')
                                 return
                               }
-                              const r = await fetch('/api/security', {
+                              const r = await fetch(apiUrl('/api/security'), {
                                 method: 'POST',
                                 headers: getAdminMutationHeaders({ 'Content-Type': 'application/json' }),
-                                credentials: 'same-origin',
+                                credentials: getApiCredentialsMode(),
                                 body: JSON.stringify({ action: 'preview_setup_keys' }),
                               })
                               if (r.ok) {

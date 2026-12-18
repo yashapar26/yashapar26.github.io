@@ -235,16 +235,26 @@ export function verifySessionCookieValue(
   }
 }
 
+export function extractBearerToken(headers: Record<string, string | string[] | undefined>): string {
+  const authHeader = readHeaderValue(headers, 'authorization').trim()
+  if (!authHeader.toLowerCase().startsWith('bearer ')) return ''
+  return authHeader.slice(7).trim()
+}
+
+export function extractRequestSessionToken(headers: Record<string, string | string[] | undefined>): string {
+  const cookies = parseCookies(readHeaderValue(headers, 'cookie'))
+  if (cookies[SESSION_COOKIE]) return cookies[SESSION_COOKIE]
+  return extractBearerToken(headers)
+}
+
 export function hasValidSessionCookie(
   headers: Record<string, string | string[] | undefined>,
   minVersion = 1
 ): boolean {
   const secret = getSessionSecret()
   if (!secret) return false
-  const cookieHeader = readHeaderValue(headers, 'cookie')
-  const cookies = parseCookies(cookieHeader)
-  const token = cookies[SESSION_COOKIE]
-  return verifySessionCookieValue(token || '', secret, minVersion) !== null
+  const token = extractRequestSessionToken(headers)
+  return verifySessionCookieValue(token, secret, minVersion) !== null
 }
 
 export function hasValidReauthCookie(headers: Record<string, string | string[] | undefined>): boolean {
@@ -306,8 +316,8 @@ export async function authorizeAdminRequest(
     return { ok: true, status: 200, method: 'token' }
   }
 
-  const cookies = parseCookies(readHeaderValue(headers, 'cookie'))
-  const session = verifySessionCookieValue(cookies[SESSION_COOKIE] || '', sessionSecret, currentVersion)
+  const token = extractRequestSessionToken(headers)
+  const session = verifySessionCookieValue(token, sessionSecret, currentVersion)
   if (!session) {
     return { ok: false, status: 401, reason: 'Invalid or expired admin session' }
   }
@@ -334,35 +344,53 @@ export function isHttpsRequest(headers: Record<string, string | string[] | undef
   return proto === 'https' || Boolean(process.env.VERCEL)
 }
 
-export function buildSessionCookieHeader(value: string, secure: boolean, maxAgeSeconds: number): string {
+export function buildSessionCookieHeader(
+  value: string,
+  secure: boolean,
+  maxAgeSeconds: number,
+  crossSite = false
+): string {
+  const sameSite = crossSite && secure ? 'SameSite=None' : 'SameSite=Lax'
   const parts = [
     `${SESSION_COOKIE}=${encodeURIComponent(value)}`,
     'Path=/',
     'HttpOnly',
-    'SameSite=Lax',
+    sameSite,
     `Max-Age=${maxAgeSeconds}`,
   ]
   if (secure) parts.push('Secure')
   return parts.join('; ')
 }
 
-export function buildCsrfCookieHeader(value: string, secure: boolean, maxAgeSeconds: number): string {
+export function buildCsrfCookieHeader(
+  value: string,
+  secure: boolean,
+  maxAgeSeconds: number,
+  crossSite = false
+): string {
+  const sameSite = crossSite && secure ? 'SameSite=None' : 'SameSite=Lax'
   const parts = [
     `${CSRF_COOKIE}=${encodeURIComponent(value)}`,
     'Path=/',
-    'SameSite=Lax',
+    sameSite,
     `Max-Age=${maxAgeSeconds}`,
   ]
   if (secure) parts.push('Secure')
   return parts.join('; ')
 }
 
-export function buildReauthCookieHeader(value: string, secure: boolean, maxAgeSeconds: number): string {
+export function buildReauthCookieHeader(
+  value: string,
+  secure: boolean,
+  maxAgeSeconds: number,
+  crossSite = false
+): string {
+  const sameSite = crossSite && secure ? 'SameSite=None' : 'SameSite=Strict'
   const parts = [
     `${REAUTH_COOKIE}=${encodeURIComponent(value)}`,
     'Path=/',
     'HttpOnly',
-    'SameSite=Strict',
+    sameSite,
     `Max-Age=${maxAgeSeconds}`,
   ]
   if (secure) parts.push('Secure')

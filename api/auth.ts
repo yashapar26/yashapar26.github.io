@@ -4,12 +4,11 @@ import {
   buildCsrfCookieHeader,
   buildReauthCookieHeader,
   buildSessionCookieHeader,
+  extractRequestSessionToken,
   getSessionSecret,
   IDLE_TIMEOUT_SECONDS,
   isHttpsRequest,
-  parseCookies,
   REAUTH_TTL_SECONDS,
-  SESSION_COOKIE,
   SESSION_TTL_SECONDS,
   signReauthToken,
   signSessionValue,
@@ -18,14 +17,15 @@ import {
   verifySessionCookieValue,
 } from './_lib/auth.js'
 import {
+  applyCorsAndPreflight,
   bumpSessionVersion,
   checkRateLimit,
   clearLoginFailures,
   getClientIp,
   getLoginLockout,
   getSessionVersion,
+  isAllowlistedCrossOrigin,
   isTotpConfigured,
-  readHeaderValue,
   recordFailedLogin,
   recordSecurityEvent,
   verifySameOriginRequest,
@@ -33,7 +33,10 @@ import {
 } from './_lib/security.js'
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (applyCorsAndPreflight(req.method, req.headers, res)) return
+
   const secure = isHttpsRequest(req.headers)
+  const crossSite = isAllowlistedCrossOrigin(req.headers).crossOrigin
   const ip = getClientIp(req.headers, req.socket?.remoteAddress)
   res.setHeader('cache-control', 'no-store')
   res.setHeader('x-content-type-options', 'nosniff')
@@ -46,9 +49,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         res.status(200).json({ authenticated: false, mfaEnabled })
         return
       }
-      const cookies = parseCookies(readHeaderValue(req.headers, 'cookie'))
+      const token = extractRequestSessionToken(req.headers)
       const minVer = await getSessionVersion()
-      const session = verifySessionCookieValue(cookies[SESSION_COOKIE] || '', secret, minVer)
+      const session = verifySessionCookieValue(token, secret, minVer)
       if (!session) {
         res.status(200).json({ authenticated: false, mfaEnabled })
         return
@@ -63,13 +66,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       })
       const remainSec = Math.max(60, Math.floor((session.exp - Date.now()) / 1000))
       res.setHeader('Set-Cookie', [
-        buildSessionCookieHeader(refreshed.cookieValue, secure, remainSec),
-        buildCsrfCookieHeader(refreshed.payload.csrf, secure, remainSec),
+        buildSessionCookieHeader(refreshed.cookieValue, secure, remainSec, crossSite),
+        buildCsrfCookieHeader(refreshed.payload.csrf, secure, remainSec, crossSite),
       ])
       res.status(200).json({
         authenticated: true,
         mfaEnabled,
         csrfToken: refreshed.payload.csrf,
+        ...(crossSite ? { sessionToken: refreshed.cookieValue } : {}),
         expiresAt: refreshed.payload.exp,
         idleExpiresAt: refreshed.payload.idleExp,
       })
@@ -127,9 +131,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
         const secret = getSessionSecret()
         const reauthToken = signReauthToken(secret, auth.session?.jti)
-        res.setHeader('Set-Cookie', buildReauthCookieHeader(reauthToken, secure, REAUTH_TTL_SECONDS))
+        res.setHeader('Set-Cookie', buildReauthCookieHeader(reauthToken, secure, REAUTH_TTL_SECONDS, crossSite))
         await recordSecurityEvent('reauth_success', 'info', 'Admin completed step-up verification', ip)
-        res.status(200).json({ ok: true, reauthExpiresInSec: REAUTH_TTL_SECONDS })
+        res.status(200).json({
+          ok: true,
+          reauthExpiresInSec: REAUTH_TTL_SECONDS,
+          ...(crossSite ? { reauthToken } : {}),
+        })
         return
       }
 
@@ -204,14 +212,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const { cookieValue, payload } = signSessionValue(secret, { sessionVersion })
 
       res.setHeader('Set-Cookie', [
-        buildSessionCookieHeader(cookieValue, secure, SESSION_TTL_SECONDS),
-        buildCsrfCookieHeader(payload.csrf, secure, SESSION_TTL_SECONDS),
+        buildSessionCookieHeader(cookieValue, secure, SESSION_TTL_SECONDS, crossSite),
+        buildCsrfCookieHeader(payload.csrf, secure, SESSION_TTL_SECONDS, crossSite),
       ])
       await recordSecurityEvent('login_success', 'info', 'Admin signed in successfully', ip)
       res.status(200).json({
         ok: true,
         mfaEnabled: isTotpConfigured(),
         csrfToken: payload.csrf,
+        ...(crossSite ? { sessionToken: cookieValue } : {}),
         expiresAt: payload.exp,
         idleExpiresAt: payload.idleExp,
       })
@@ -239,9 +248,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       res.setHeader('Set-Cookie', [
-        buildSessionCookieHeader('', secure, 0),
-        buildCsrfCookieHeader('', secure, 0),
-        buildReauthCookieHeader('', secure, 0),
+        buildSessionCookieHeader('', secure, 0, crossSite),
+        buildCsrfCookieHeader('', secure, 0, crossSite),
+        buildReauthCookieHeader('', secure, 0, crossSite),
       ])
       res.status(200).json({ ok: true, revokedAll: revokeAll })
       return

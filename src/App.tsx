@@ -25,7 +25,33 @@ function AppShell() {
   const { sections, site } = useContent()
 
   useEffect(() => {
-    if (admin) void checkServerAuth()
+    if (admin) {
+      void checkServerAuth()
+      return
+    }
+    // Prefetch below-the-fold sections during browser idle time for zero-jank scrolling & anchor jumps
+    const prefetchSections = () => {
+      void Promise.allSettled([
+        import('./components/About'),
+        import('./components/Skills'),
+        import('./components/Projects'),
+        import('./components/Certifications'),
+        import('./components/Education'),
+        import('./components/Resume'),
+        import('./components/Contact'),
+        import('./components/Footer'),
+      ])
+    }
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number
+      cancelIdleCallback?: (id: number) => void
+    }
+    if (typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(prefetchSections, { timeout: 1200 })
+      return () => w.cancelIdleCallback?.(id)
+    }
+    const timer = window.setTimeout(prefetchSections, 250)
+    return () => window.clearTimeout(timer)
   }, [admin])
 
   useEffect(() => {

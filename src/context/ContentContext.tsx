@@ -7,6 +7,7 @@ import type { Project } from '@/data/projectsData'
 import type { Skill } from '@/data/skillsData'
 import type { Certification } from '@/data/certificationsData'
 import type { Education } from '@/data/educationData'
+import { apiUrl, getApiCredentialsMode, hasApiEndpoint } from '@/lib/apiBase'
 import { getAdminMutationHeaders, isAdminAuthed } from '@/lib/adminAuth'
 import { isSafeMediaOrLinkUrl } from '@/lib/utils'
 
@@ -410,10 +411,10 @@ export function ContentProvider({ children }: { children: ReactNode }) {
       setSyncStatus({ state: 'saving', message: 'Saving to server…' })
       try {
         const headers = getAdminMutationHeaders({ 'Content-Type': 'application/json' })
-        const res = await fetch('/api/content', {
+        const res = await fetch(apiUrl('/api/content'), {
           method: 'PUT',
           headers,
-          credentials: 'same-origin',
+          credentials: getApiCredentialsMode(),
           body: payloadJson,
         })
         if (res.ok) {
@@ -455,8 +456,9 @@ export function ContentProvider({ children }: { children: ReactNode }) {
 
   // pull: server copy (published by admin) overrides local defaults
   useEffect(() => {
+    if (!hasApiEndpoint()) return
     let cancelled = false
-    fetch('/api/content')
+    fetch(apiUrl('/api/content'))
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
       .then(({ content: remote }) => {
         if (cancelled || !remote) return
@@ -592,10 +594,10 @@ export function ContentProvider({ children }: { children: ReactNode }) {
     resetAll: async () => {
       if (isAdminAuthed()) {
         try {
-          const res = await fetch('/api/content', {
+          const res = await fetch(apiUrl('/api/content'), {
             method: 'DELETE',
             headers: getAdminMutationHeaders(),
-            credentials: 'same-origin',
+            credentials: getApiCredentialsMode(),
           })
           if (!res.ok) {
             const payload = (await res.json().catch(() => ({}))) as {

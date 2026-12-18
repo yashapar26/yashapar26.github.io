@@ -7,17 +7,22 @@ import {
   isHttpsRequest,
 } from './_lib/auth.js'
 import {
+  applyCorsAndPreflight,
   bumpSessionVersion,
   checkRateLimit,
   clearSecurityEvents,
   getClientIp,
+  isAllowlistedCrossOrigin,
   recordSecurityEvent,
 } from './_lib/security.js'
 import { buildSecurityPostureReport } from './_lib/securityPosture.js'
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (applyCorsAndPreflight(req.method, req.headers, res)) return
+
   const ip = getClientIp(req.headers, req.socket?.remoteAddress)
   const secure = isHttpsRequest(req.headers)
+  const crossSite = isAllowlistedCrossOrigin(req.headers).crossOrigin
   res.setHeader('cache-control', 'no-store')
   res.setHeader('x-content-type-options', 'nosniff')
 
@@ -77,9 +82,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         ip
       )
       res.setHeader('Set-Cookie', [
-        buildSessionCookieHeader('', secure, 0),
-        buildCsrfCookieHeader('', secure, 0),
-        buildReauthCookieHeader('', secure, 0),
+        buildSessionCookieHeader('', secure, 0, crossSite),
+        buildCsrfCookieHeader('', secure, 0, crossSite),
+        buildReauthCookieHeader('', secure, 0, crossSite),
       ])
       res.status(200).json({ ok: true, sessionVersion: nextVersion })
       return

@@ -380,7 +380,91 @@ export function verifyTotpCode(code: string, nowMs = Date.now()): boolean {
   return verifyTotpAgainstSecret(code, secret, nowMs)
 }
 
-/* ---------- Same-Origin & CSRF Validation ---------- */
+/* ---------- Same-Origin, Allowlisted Cross-Origin & CSRF Validation ---------- */
+
+const DEFAULT_ALLOWLISTED_ORIGINS = ['https://yashapar26.github.io']
+
+export function getAllowedOriginsSet(): Set<string> {
+  const out = new Set<string>(DEFAULT_ALLOWLISTED_ORIGINS)
+  const extra = process.env.ALLOWED_ORIGINS || ''
+  for (const part of extra.split(',')) {
+    const trimmed = part.trim()
+    if (!trimmed) continue
+    try {
+      const parsed = new URL(trimmed)
+      if (parsed.protocol === 'https:' || (!process.env.VERCEL && parsed.protocol === 'http:')) {
+        out.add(parsed.origin)
+      }
+    } catch {
+      // ignore invalid origin strings in env
+    }
+  }
+  return out
+}
+
+export function isAllowlistedCrossOrigin(
+  headers: Record<string, string | string[] | undefined>
+): { crossOrigin: boolean; allowed: boolean; origin: string } {
+  const originRaw = readHeaderValue(headers, 'origin').trim()
+  if (!originRaw) return { crossOrigin: false, allowed: true, origin: '' }
+  try {
+    const parsed = new URL(originRaw)
+    const host = (readHeaderValue(headers, 'x-forwarded-host') || readHeaderValue(headers, 'host')).toLowerCase()
+    if (host && parsed.host.toLowerCase() === host) {
+      return { crossOrigin: false, allowed: true, origin: parsed.origin }
+    }
+    const allowlist = getAllowedOriginsSet()
+    return { crossOrigin: true, allowed: allowlist.has(parsed.origin), origin: parsed.origin }
+  } catch {
+    return { crossOrigin: true, allowed: false, origin: originRaw }
+  }
+}
+
+export function applyCorsAndPreflight(
+  method: string | undefined,
+  headers: Record<string, string | string[] | undefined>,
+  res: {
+    statusCode: number
+    setHeader: (name: string, value: string | string[] | number) => unknown
+    end: (chunk?: unknown) => unknown
+  },
+  options: { publicGet?: boolean } = {}
+): boolean {
+  const originInfo = isAllowlistedCrossOrigin(headers)
+  const reqMethod = (method || 'GET').toUpperCase()
+
+  if (originInfo.origin) {
+    if (originInfo.crossOrigin && originInfo.allowed) {
+      res.setHeader('access-control-allow-origin', originInfo.origin)
+      res.setHeader('vary', 'Origin')
+      res.setHeader('access-control-allow-credentials', 'true')
+      res.setHeader('access-control-allow-methods', 'GET, POST, PUT, DELETE, OPTIONS')
+      res.setHeader(
+        'access-control-allow-headers',
+        'Content-Type, x-csrf-token, x-admin-token, x-reauth-token, Authorization'
+      )
+      res.setHeader('access-control-max-age', '600')
+    } else if (originInfo.crossOrigin && options.publicGet && (reqMethod === 'GET' || reqMethod === 'OPTIONS')) {
+      res.setHeader('access-control-allow-origin', '*')
+      res.setHeader('access-control-allow-methods', 'GET, OPTIONS')
+      res.setHeader('access-control-allow-headers', 'Content-Type')
+      res.setHeader('access-control-max-age', '600')
+    }
+  }
+
+  if (reqMethod === 'OPTIONS') {
+    if (originInfo.crossOrigin && !originInfo.allowed && !options.publicGet) {
+      res.statusCode = 403
+      res.end(JSON.stringify({ error: 'Cross-origin request denied' }))
+      return true
+    }
+    res.statusCode = 204
+    res.end()
+    return true
+  }
+
+  return false
+}
 
 export interface CsrfCheckResult {
   ok: boolean
@@ -391,29 +475,22 @@ export function verifySameOriginRequest(
   headers: Record<string, string | string[] | undefined>,
   options: { requireCsrfToken?: boolean; expectedCsrfToken?: string } = {}
 ): CsrfCheckResult {
+  const originInfo = isAllowlistedCrossOrigin(headers)
+  if (originInfo.origin && !originInfo.allowed) {
+    return { ok: false, reason: 'Origin not in server allowlist' }
+  }
+
   const secFetchSite = readHeaderValue(headers, 'sec-fetch-site').toLowerCase()
-  if (secFetchSite === 'cross-site') {
+  if (secFetchSite === 'cross-site' && !(originInfo.crossOrigin && originInfo.allowed)) {
     return { ok: false, reason: 'Cross-site request blocked by Fetch Metadata policy' }
   }
 
   const host = (readHeaderValue(headers, 'x-forwarded-host') || readHeaderValue(headers, 'host')).toLowerCase()
-  const origin = readHeaderValue(headers, 'origin')
-  if (origin && host) {
-    try {
-      const originHost = new URL(origin).host.toLowerCase()
-      if (originHost !== host) {
-        return { ok: false, reason: 'Origin host mismatch' }
-      }
-    } catch {
-      return { ok: false, reason: 'Malformed Origin header' }
-    }
-  }
-
   const referer = readHeaderValue(headers, 'referer')
-  if (!origin && referer && host) {
+  if (!originInfo.origin && referer && host) {
     try {
-      const refHost = new URL(referer).host.toLowerCase()
-      if (refHost !== host) {
+      const refParsed = new URL(referer)
+      if (refParsed.host.toLowerCase() !== host && !getAllowedOriginsSet().has(refParsed.origin)) {
         return { ok: false, reason: 'Referer host mismatch' }
       }
     } catch {

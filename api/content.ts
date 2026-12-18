@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { authorizeAdminRequest, isHttpsRequest } from './_lib/auth.js'
 import { validateAndSanitizeContent } from './_lib/contentSchema.js'
 import {
+  applyCorsAndPreflight,
   checkRateLimit,
   createSecurityKv,
   getClientIp,
@@ -12,6 +13,8 @@ const KEY = 'portfolio-content'
 const MAX_BODY_BYTES = 4_718_592 // 4.5 MB cap
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (applyCorsAndPreflight(req.method, req.headers, res, { publicGet: true })) return
+
   const kv = createSecurityKv()
   const ip = getClientIp(req.headers, req.socket?.remoteAddress)
   res.setHeader('x-content-type-options', 'nosniff')

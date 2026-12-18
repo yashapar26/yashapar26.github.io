@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { authorizeAdminRequest } from './_lib/auth.js'
 import {
+  applyCorsAndPreflight,
   checkRateLimit,
   createSecurityKv,
   getClientIp,
@@ -31,10 +32,12 @@ function normalizeRecord(raw: unknown): PersistedThemeRecord | null {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  const scope = typeof req.query?.scope === 'string' ? req.query.scope : 'public'
+  if (applyCorsAndPreflight(req.method, req.headers, res, { publicGet: scope !== 'admin' })) return
+
   const kv = createSecurityKv()
   const ip = getClientIp(req.headers, req.socket?.remoteAddress)
   res.setHeader('x-content-type-options', 'nosniff')
-  const scope = typeof req.query?.scope === 'string' ? req.query.scope : 'public'
 
   switch (req.method) {
     case 'GET': {

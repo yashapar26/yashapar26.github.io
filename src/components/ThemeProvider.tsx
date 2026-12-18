@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { apiUrl, getApiCredentialsMode, hasApiEndpoint } from '@/lib/apiBase'
 import { getAdminMutationHeaders, isAdminAuthed } from '@/lib/adminAuth'
 import {
   applyThemeToDocument,
@@ -93,8 +94,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   // Public pull on mount: visitors always receive published theme (never drafts)
   useEffect(() => {
+    if (!hasApiEndpoint()) return
     let cancelled = false
-    fetch('/api/theme')
+    fetch(apiUrl('/api/theme'))
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
       .then((data: { published?: ThemeConfig | null; updatedAt?: string | null }) => {
         if (cancelled || !data || !data.published) return
@@ -121,9 +123,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     setSyncStatus({ state: 'loading', message: 'Loading theme state…' })
     try {
       const headers = getAdminMutationHeaders()
-      const res = await fetch('/api/theme?scope=admin', {
+      const res = await fetch(apiUrl('/api/theme?scope=admin'), {
         headers,
-        credentials: 'same-origin',
+        credentials: getApiCredentialsMode(),
       })
       if (!res.ok) {
         setSyncStatus({ state: 'error', message: `Failed to fetch admin theme (${res.status})` })
@@ -166,10 +168,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       try {
         const headers = getAdminMutationHeaders({ 'Content-Type': 'application/json' })
 
-        const res = await fetch('/api/theme', {
+        const res = await fetch(apiUrl('/api/theme'), {
           method: 'PUT',
           headers,
-          credentials: 'same-origin',
+          credentials: getApiCredentialsMode(),
           body: JSON.stringify({ action, theme: config }),
         })
 

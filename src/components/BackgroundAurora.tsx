@@ -676,11 +676,28 @@ export function ThemeAnimatedBackdrop({
     }
 
     let raf = 0
-    const render = (ts: number) => {
-      if (document.hidden) {
+    let paused = document.hidden
+
+    const scheduleFrame = () => {
+      if (!paused && raf === 0) {
         raf = requestAnimationFrame(render)
-        return
       }
+    }
+
+    const onVisibility = () => {
+      paused = document.hidden
+      if (paused && raf !== 0) {
+        cancelAnimationFrame(raf)
+        raf = 0
+      } else if (!paused) {
+        scheduleFrame()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+
+    const render = (ts: number) => {
+      raf = 0
+      if (paused || document.hidden) return
       ctx.clearRect(0, 0, width, height)
       const ptr = pointerRef.current
 
@@ -810,13 +827,14 @@ export function ThemeAnimatedBackdrop({
         }
       }
 
-      raf = requestAnimationFrame(render)
+      scheduleFrame()
     }
 
-    raf = requestAnimationFrame(render)
+    scheduleFrame()
 
     return () => {
-      cancelAnimationFrame(raf)
+      if (raf !== 0) cancelAnimationFrame(raf)
+      document.removeEventListener('visibilitychange', onVisibility)
       ro.disconnect()
       if (cursorLighting) {
         window.removeEventListener('mousemove', onMove)

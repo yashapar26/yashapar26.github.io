@@ -10,12 +10,11 @@ import {
   buildCsrfCookieHeader,
   buildReauthCookieHeader,
   buildSessionCookieHeader,
+  extractRequestSessionToken,
   getSessionSecret,
   IDLE_TIMEOUT_SECONDS,
   isHttpsRequest,
-  parseCookies,
   REAUTH_TTL_SECONDS,
-  SESSION_COOKIE,
   SESSION_TTL_SECONDS,
   signReauthToken,
   signSessionValue,
@@ -25,6 +24,7 @@ import {
 } from './api/_lib/auth'
 import { validateAndSanitizeContent } from './api/_lib/contentSchema'
 import {
+  applyCorsAndPreflight,
   bumpSessionVersion,
   checkRateLimit,
   clearLoginFailures,
@@ -33,8 +33,8 @@ import {
   getLoginLockout,
   getSessionVersion,
   hasDangerousPrototypeKey,
+  isAllowlistedCrossOrigin,
   isTotpConfigured,
-  readHeaderValue,
   recordFailedLogin,
   recordSecurityEvent,
   stripDangerousKeys,
@@ -197,9 +197,11 @@ function contentApiPlugin(): Plugin {
     })
 
     middlewares.use('/api/auth', async (req, res) => {
+      if (applyCorsAndPreflight(req.method, req.headers, res)) return
       res.setHeader('content-type', 'application/json')
       res.setHeader('cache-control', 'no-store')
       const secure = isHttpsRequest(req.headers)
+      const crossSite = isAllowlistedCrossOrigin(req.headers).crossOrigin
       const ip = getClientIp(req.headers, req.socket?.remoteAddress)
       const reply = (code: number, body: unknown) => {
         res.statusCode = code
@@ -213,9 +215,9 @@ function contentApiPlugin(): Plugin {
           reply(200, { authenticated: false, mfaEnabled })
           return
         }
-        const cookies = parseCookies(readHeaderValue(req.headers, 'cookie'))
+        const token = extractRequestSessionToken(req.headers)
         const minVer = await getSessionVersion()
-        const session = verifySessionCookieValue(cookies[SESSION_COOKIE] || '', secret, minVer)
+        const session = verifySessionCookieValue(token, secret, minVer)
         if (!session) {
           reply(200, { authenticated: false, mfaEnabled })
           return
@@ -228,13 +230,14 @@ function contentApiPlugin(): Plugin {
         })
         const remainSec = Math.max(60, Math.floor((session.exp - Date.now()) / 1000))
         res.setHeader('Set-Cookie', [
-          buildSessionCookieHeader(refreshed.cookieValue, secure, remainSec),
-          buildCsrfCookieHeader(refreshed.payload.csrf, secure, remainSec),
+          buildSessionCookieHeader(refreshed.cookieValue, secure, remainSec, crossSite),
+          buildCsrfCookieHeader(refreshed.payload.csrf, secure, remainSec, crossSite),
         ])
         reply(200, {
           authenticated: true,
           mfaEnabled,
           csrfToken: refreshed.payload.csrf,
+          ...(crossSite ? { sessionToken: refreshed.cookieValue } : {}),
           expiresAt: refreshed.payload.exp,
           idleExpiresAt: refreshed.payload.idleExp,
         })
@@ -260,9 +263,9 @@ function contentApiPlugin(): Plugin {
           await recordSecurityEvent('logout', 'info', 'Admin signed out', ip)
         }
         res.setHeader('Set-Cookie', [
-          buildSessionCookieHeader('', secure, 0),
-          buildCsrfCookieHeader('', secure, 0),
-          buildReauthCookieHeader('', secure, 0),
+          buildSessionCookieHeader('', secure, 0, crossSite),
+          buildCsrfCookieHeader('', secure, 0, crossSite),
+          buildReauthCookieHeader('', secure, 0, crossSite),
         ])
         reply(200, { ok: true, revokedAll: revokeAll })
         return
@@ -314,9 +317,13 @@ function contentApiPlugin(): Plugin {
           }
           const secret = getSessionSecret()
           const reauthToken = signReauthToken(secret, auth.session?.jti)
-          res.setHeader('Set-Cookie', buildReauthCookieHeader(reauthToken, secure, REAUTH_TTL_SECONDS))
+          res.setHeader('Set-Cookie', buildReauthCookieHeader(reauthToken, secure, REAUTH_TTL_SECONDS, crossSite))
           await recordSecurityEvent('reauth_success', 'info', 'Admin completed step-up verification', ip)
-          reply(200, { ok: true, reauthExpiresInSec: REAUTH_TTL_SECONDS })
+          reply(200, {
+            ok: true,
+            reauthExpiresInSec: REAUTH_TTL_SECONDS,
+            ...(crossSite ? { reauthToken } : {}),
+          })
           return
         }
 
@@ -383,14 +390,15 @@ function contentApiPlugin(): Plugin {
         const sessionVersion = await getSessionVersion()
         const { cookieValue, payload } = signSessionValue(secret, { sessionVersion })
         res.setHeader('Set-Cookie', [
-          buildSessionCookieHeader(cookieValue, secure, SESSION_TTL_SECONDS),
-          buildCsrfCookieHeader(payload.csrf, secure, SESSION_TTL_SECONDS),
+          buildSessionCookieHeader(cookieValue, secure, SESSION_TTL_SECONDS, crossSite),
+          buildCsrfCookieHeader(payload.csrf, secure, SESSION_TTL_SECONDS, crossSite),
         ])
         await recordSecurityEvent('login_success', 'info', 'Admin signed in successfully', ip)
         reply(200, {
           ok: true,
           mfaEnabled: isTotpConfigured(),
           csrfToken: payload.csrf,
+          ...(crossSite ? { sessionToken: cookieValue } : {}),
           expiresAt: payload.exp,
           idleExpiresAt: payload.idleExp,
         })
@@ -400,10 +408,12 @@ function contentApiPlugin(): Plugin {
     })
 
     middlewares.use('/api/security', async (req, res) => {
+      if (applyCorsAndPreflight(req.method, req.headers, res)) return
       res.setHeader('content-type', 'application/json')
       res.setHeader('cache-control', 'no-store')
       const ip = getClientIp(req.headers, req.socket?.remoteAddress)
       const secure = isHttpsRequest(req.headers)
+      const crossSite = isAllowlistedCrossOrigin(req.headers).crossOrigin
       const reply = (code: number, body: unknown) => {
         res.statusCode = code
         res.end(JSON.stringify(body))
@@ -459,9 +469,9 @@ function contentApiPlugin(): Plugin {
             ip
           )
           res.setHeader('Set-Cookie', [
-            buildSessionCookieHeader('', secure, 0),
-            buildCsrfCookieHeader('', secure, 0),
-            buildReauthCookieHeader('', secure, 0),
+            buildSessionCookieHeader('', secure, 0, crossSite),
+            buildCsrfCookieHeader('', secure, 0, crossSite),
+            buildReauthCookieHeader('', secure, 0, crossSite),
           ])
           reply(200, { ok: true, sessionVersion: nextVersion })
           return
@@ -540,6 +550,7 @@ function contentApiPlugin(): Plugin {
     })
 
     middlewares.use('/api/content', async (req, res) => {
+      if (applyCorsAndPreflight(req.method, req.headers, res, { publicGet: true })) return
       res.setHeader('content-type', 'application/json')
       const ip = getClientIp(req.headers, req.socket?.remoteAddress)
       const reply = (code: number, body: unknown) => {
@@ -622,16 +633,17 @@ function contentApiPlugin(): Plugin {
     })
 
     middlewares.use('/api/theme', async (req, res) => {
+      const queryIdx = (req.url || '').indexOf('?')
+      const queryStr = queryIdx >= 0 ? (req.url || '').slice(queryIdx + 1) : ''
+      const params = new URLSearchParams(queryStr)
+      const wantsAdmin = params.get('scope') === 'admin'
+      if (applyCorsAndPreflight(req.method, req.headers, res, { publicGet: !wantsAdmin })) return
       res.setHeader('content-type', 'application/json')
       const ip = getClientIp(req.headers, req.socket?.remoteAddress)
       const reply = (code: number, body: unknown) => {
         res.statusCode = code
         res.end(JSON.stringify(body))
       }
-      const queryIdx = (req.url || '').indexOf('?')
-      const queryStr = queryIdx >= 0 ? (req.url || '').slice(queryIdx + 1) : ''
-      const params = new URLSearchParams(queryStr)
-      const wantsAdmin = params.get('scope') === 'admin'
 
       if (req.method === 'GET') {
         if (wantsAdmin) {

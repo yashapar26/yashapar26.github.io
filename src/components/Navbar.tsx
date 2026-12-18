@@ -40,21 +40,22 @@ export function Navbar() {
 
     const updateActiveSection = () => {
       rafId = 0
+      // Read all layout metrics before mutating styles to avoid forced reflow
       const scrollY = window.scrollY
-      setScrolled(scrollY > 20)
-
       const maxScroll = document.documentElement.scrollHeight - window.innerHeight
-      if (progressRef.current) {
-        const progress = maxScroll > 0 ? Math.min(1, Math.max(0, scrollY / maxScroll)) : 0
-        progressRef.current.style.transform = `scaleX(${progress})`
-      }
-
       const sectionIds = navItems.map((item) => item.href.substring(1))
       const scrollPosition = scrollY + 120
       const tops = sectionIds.map((section) => {
         const element = document.getElementById(section)
         return element ? element.getBoundingClientRect().top + scrollY : Infinity
       })
+
+      if (progressRef.current) {
+        const progress = maxScroll > 0 ? Math.min(1, Math.max(0, scrollY / maxScroll)) : 0
+        progressRef.current.style.transform = `scaleX(${progress})`
+      }
+
+      setScrolled(scrollY > 20)
 
       let currentSection = 'home'
       for (let i = 0; i < sectionIds.length; i++) {
