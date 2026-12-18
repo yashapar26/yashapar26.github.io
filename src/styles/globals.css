@@ -1,0 +1,320 @@
+/* Tailwind CSS base styles (Inter font loaded asynchronously in index.html) */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  /* ─── Default Dark Theme: Midnight Aurora ─── */
+  :root,
+  .dark {
+    --background: 223 53% 7%;
+    --section-bg: 222 48% 10%;
+    --foreground: 210 40% 98%;
+    --card: 219 48% 13%;
+    --card-foreground: 210 40% 98%;
+    --card-muted-foreground: 215 20% 65%;
+    --popover: 219 48% 13%;
+    --popover-foreground: 210 40% 98%;
+    --primary: 217 91% 60%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 219 44% 11%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 219 44% 11%;
+    --muted-foreground: 215 20% 65%;
+    --accent: 188 86% 53%;
+    --accent-foreground: 222 47% 11%;
+    --highlight: 258 90% 66%;
+    --highlight-foreground: 0 0% 100%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 216 32% 22%;
+    --input: 216 32% 22%;
+    --ring: 217 91% 60%;
+    --radius: 1rem;
+    --btn-radius: 0.75rem;
+    --card-radius: 1rem;
+    --border-alpha: 0.55;
+    --card-shadow: 0 12px 30px -8px rgba(0, 0, 0, 0.35);
+    --gradient-strength: 1;
+    --aurora-enabled: 1;
+    --cursor-lighting: 1;
+    --anim-scale: 1;
+    --font-heading: 'Inter', system-ui, -apple-system, sans-serif;
+    --font-body: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+
+  /* ─── Light theme polarity override ─── */
+  .light {
+    --background: 210 40% 98%;
+    --section-bg: 210 40% 96%;
+    --foreground: 222 47% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
+    --primary: 221 83% 53%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 210 40% 95%;
+    --secondary-foreground: 222 47% 11%;
+    --muted: 210 40% 95%;
+    --muted-foreground: 215 19% 35%;
+    --accent: 192 91% 36%;
+    --accent-foreground: 0 0% 100%;
+    --highlight: 263 85% 58%;
+    --highlight-foreground: 0 0% 100%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 213 27% 84%;
+    --input: 213 27% 84%;
+    --ring: 221 83% 53%;
+    --radius: 1rem;
+  }
+
+  /* ─── Base element styles ─── */
+  * {
+    @apply border-border;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 72px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-body, 'Inter', system-ui, -apple-system, sans-serif);
+    font-feature-settings: 'rlig' 1, 'calt' 1;
+    line-height: 1.6;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-heading, 'Inter', system-ui, -apple-system, sans-serif);
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.2);
+    color: hsl(var(--primary-foreground));
+  }
+
+  /* Keep text inside bg-card/bg-popover aligned to card polarity, while bg-background restores canvas polarity */
+  [class*="bg-card"],
+  [class*="bg-popover"] {
+    color: hsl(var(--card-foreground));
+    --foreground: var(--card-foreground);
+    --muted-foreground: var(--card-muted-foreground);
+  }
+
+  [class*="bg-background"] {
+    color: hsl(var(--canvas-foreground, var(--foreground)));
+    --foreground: var(--canvas-foreground, var(--foreground));
+    --muted-foreground: var(--canvas-muted-foreground, var(--muted-foreground));
+  }
+
+  /* Focus visible for accessibility */
+  :focus-visible {
+    @apply outline-none ring-2 ring-primary ring-offset-2 ring-offset-background;
+  }
+}
+
+@layer components {
+  /* Glass morphism */
+  .glass {
+    @apply backdrop-blur-xl bg-background/80 border border-border/50 shadow-lg;
+  }
+
+  .glass-card {
+    @apply backdrop-blur-lg bg-card/90 border border-border/50 shadow-xl;
+  }
+
+  /* Premium card */
+  .premium-card {
+    @apply relative overflow-hidden rounded-2xl border border-border/50
+           bg-gradient-to-br from-card to-muted/50 p-8 shadow-lg
+           transition-[transform,box-shadow,border-color] duration-300 hover:shadow-xl hover:-translate-y-1
+           hover:border-primary/20;
+  }
+
+  /* Section container */
+  .section-container {
+    @apply mx-auto max-w-7xl px-4 sm:px-6 lg:px-8;
+  }
+
+  /* Section heading */
+  .section-title {
+    @apply text-4xl md:text-5xl font-bold text-center mb-4;
+  }
+
+  .section-subtitle {
+    @apply text-lg text-muted-foreground text-center max-w-2xl mx-auto mb-16;
+  }
+
+  /* Gradient text */
+  .text-gradient {
+    @apply bg-gradient-to-r from-foreground to-muted-foreground bg-clip-text text-transparent;
+  }
+
+  .text-gradient-primary {
+    @apply bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent;
+  }
+
+  /* Skill badge */
+  .skill-badge {
+    @apply px-3 py-1 rounded-full bg-primary/10 text-primary text-sm font-medium border border-primary/20;
+  }
+
+  /* Tech tag */
+  .tech-tag {
+    @apply px-3 py-1 rounded-full bg-muted text-muted-foreground text-xs font-medium;
+  }
+}
+
+@layer utilities {
+  /* Scrollbar */
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Text balance */
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  /* Line clamp */
+  .line-clamp-2 {
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .line-clamp-3 {
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+  }
+}
+
+/* ─── Custom animations ─── */
+@keyframes float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-20px); }
+}
+
+@keyframes glow {
+  from { opacity: 0.45; transform: scale(0.98); }
+  to { opacity: 0.85; transform: scale(1.04); }
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px) translateX(0px) scale(1); }
+  50% { transform: translateY(-35px) translateX(25px) scale(1.06); }
+}
+
+@keyframes floatReverse {
+  0%, 100% { transform: translateY(0px) translateX(0px) scale(1); }
+  50% { transform: translateY(30px) translateX(-25px) scale(1.05); }
+}
+
+@keyframes pulseGlow {
+  0%, 100% { opacity: 0.2; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(1.15); }
+}
+
+.animate-float { animation: float 6s ease-in-out infinite; }
+.animate-float-slow { animation: floatSlow 14s ease-in-out infinite; }
+.animate-float-reverse { animation: floatReverse 18s ease-in-out infinite; }
+.animate-pulse-glow { animation: pulseGlow 10s ease-in-out infinite; }
+.animate-glow { animation: glow 3s ease-in-out infinite alternate; }
+.animate-shimmer {
+  background: linear-gradient(90deg, transparent, hsl(var(--primary) / 0.1), transparent);
+  background-size: 200% 100%;
+  animation: shimmer 2s linear infinite;
+}
+
+/* ─── Theme-specific background animations (GPU composited) ─── */
+@keyframes themeAuroraA {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(6%, 5%, 0) scale(1.12); }
+}
+@keyframes themeAuroraB {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1.04); }
+  50% { transform: translate3d(-7%, -4%, 0) scale(0.94); }
+}
+@keyframes themeAuroraC {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(4%, -6%, 0) scale(1.1); }
+}
+@keyframes themeSweepDiag {
+  0% { transform: translateX(-115%) rotate(20deg); opacity: 0; }
+  25%, 75% { opacity: 0.72; }
+  100% { transform: translateX(145%) rotate(20deg); opacity: 0; }
+}
+@keyframes themeScanDown {
+  0% { transform: translateY(-30%); opacity: 0; }
+  15%, 85% { opacity: 0.9; }
+  100% { transform: translateY(130%); opacity: 0; }
+}
+@keyframes themeRippleExpand {
+  0% { transform: translate(-50%, -50%) scale(0.35); opacity: 0.55; }
+  100% { transform: translate(-50%, -50%) scale(2.15); opacity: 0; }
+}
+@keyframes themeVeilWave {
+  0%, 100% { transform: translate3d(-4%, -2%, 0) skewX(-5deg) scale(1.04); }
+  50% { transform: translate3d(5%, 3%, 0) skewX(5deg) scale(1.1); }
+}
+@keyframes iosLiquidMorph {
+  0% { border-radius: 42% 58% 70% 30% / 45% 45% 55% 55%; transform: translate3d(0, 0, 0) scale(1); }
+  50% { border-radius: 68% 32% 44% 56% / 32% 42% 58% 68%; transform: translate3d(6%, -5%, 0) scale(1.1); }
+  100% { border-radius: 34% 66% 52% 48% / 52% 32% 68% 48%; transform: translate3d(-5%, 5%, 0) scale(0.95); }
+}
+@keyframes iosLiquidMorphAlt {
+  0% { border-radius: 58% 42% 34% 66% / 55% 45% 55% 45%; transform: translate3d(0, 0, 0) scale(1.04); }
+  50% { border-radius: 36% 64% 66% 34% / 48% 60% 40% 52%; transform: translate3d(-7%, 4%, 0) scale(0.96); }
+  100% { border-radius: 62% 38% 45% 55% / 40% 50% 50% 60%; transform: translate3d(4%, -4%, 0) scale(1.08); }
+}
+@keyframes iosSiriPulse {
+  0%, 100% { transform: scale(1) rotate(0deg); opacity: 0.78; }
+  50% { transform: scale(1.06) rotate(12deg); opacity: 1; }
+}
+@keyframes iosArcRotate {
+  0% { transform: translate(-50%, -50%) rotate(0deg) scale(1); }
+  50% { transform: translate(-50%, -50%) rotate(18deg) scale(1.06); }
+  100% { transform: translate(-50%, -50%) rotate(0deg) scale(1); }
+}
+
+/* iOS 26 Liquid Glass specular rim enhancement */
+html[data-ios-glass="light"] [class*="bg-card"] {
+  background-color: rgba(255, 255, 255, 0.66) !important;
+  backdrop-filter: blur(22px) saturate(185%);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 0 0 1px rgba(255, 255, 255, 0.55), var(--card-shadow);
+}
+html[data-ios-glass="dark"] [class*="bg-card"] {
+  background-color: rgba(18, 27, 48, 0.56) !important;
+  backdrop-filter: blur(22px) saturate(185%);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 0 0 1px rgba(255, 255, 255, 0.1), var(--card-shadow);
+}
+
+/* ─── Reduced motion ─── */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

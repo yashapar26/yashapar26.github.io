@@ -1,0 +1,21 @@
+{
+  "name": "Yash Apar — Software & IT Portfolio",
+  "short_name": "Yash Apar",
+  "description": "Portfolio of Yash Apar, IT Engineering Student & Full-Stack Software Developer.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b090a",
+  "theme_color": "#f43f5e",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {
+      "identifier": "urn:air:yashapar26.github.io:docs:llms-txt",
+      "displayName": "Yash Apar Portfolio Summary",
+      "type": "text/markdown; profile=\"urn:air:agent-skills\"",
+      "url": "https://yashapar26.github.io/llms.txt",
+      "description": "Markdown summary of Yash Apar's engineering portfolio, projects, skills, credentials, and contact channels.",
+      "representativeQueries": [
+        "What projects has Yash Apar built?",
+        "What programming languages and frameworks does Yash Apar use?",
+        "How can I contact Yash Apar for an internship?"
+      ]
+    },
+    {
+      "identifier": "urn:air:yashapar26.github.io:static:resume",
+      "displayName": "Yash Apar Resume (PDF)",
+      "type": "application/pdf",
+      "url": "https://yashapar26.github.io/files/Yash_Apar_Resume.pdf",
+      "description": "Downloadable PDF resume covering education, technical skills, and engineering projects."
+    }
+  ]
+}

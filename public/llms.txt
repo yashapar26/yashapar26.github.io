@@ -1,0 +1,15 @@
+# Yash Apar Portfolio
+
+> Personal portfolio for Yash Apar, a third-year B.E. Information Technology student at Anuradha College of Engineering and Technology (ACET), Chikhli, Maharashtra, India.
+
+## Overview
+- [Portfolio Home](/): Overview of engineering background, technical stack, projects, certifications, education, resume, and contact details.
+- [Download Resume (PDF)](/files/Yash_Apar_Resume.pdf): Full resume document.
+
+## Sections
+- `#about`: Education background, campus lab experience, and focus areas (Python, Django, React, TypeScript, SQL, MongoDB, Power BI).
+- `#skills`: 20 technical skills grouped across languages, frontend, backend, databases, analytics, and tools.
+- `#projects`: Featured projects including ACET Attendance Management System, Royal Imperial College Website, and OpenAI and Gemini API Integration.
+- `#certifications`: 9 verified credentials from Deloitte/Forage, Cisco Networking Academy, MongoDB University, Unstop, and SkillCourse.
+- `#education`: B.E. Information Technology (2024-2028) at ACET Chikhli and ITI COPA vocational certificate at GITI Buldhana.
+- `#contact`: Direct contact email (`yash.apar@aecc.ac.in`), GitHub (`github.com/rajkumar70`), and LinkedIn (`linkedin.com/in/yashapar`).

@@ -1,0 +1,19 @@
+# Dependencies & build output
+node_modules/
+dist/
+dist-ssr/
+
+# Local environment secrets (preserve .env.example)
+.env
+.env.*
+!.env.example
+
+# Local runtime sync & security logs
+local-sync/
+.vercel/
+
+# Logs, reports & OS files
+*.log
+*.report.html
+.DS_Store
+Thumbs.db
