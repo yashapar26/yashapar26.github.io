@@ -101,7 +101,7 @@ export function SecurityTab({ notify }: { notify: NotifyFn }) {
   const [currentPass, setCurrentPass] = useState('')
   const [currentTotp, setCurrentTotp] = useState('')
   const [newPass, setNewPass] = useState('')
-  const [adminEmail, setAdminEmail] = useState('yash.apar@aecc.ac.in')
+  const [adminEmail, setAdminEmail] = useState('')
   const [enableTotp, setEnableTotp] = useState(true)
   const [testTotp, setTestTotp] = useState('')
   const [copiedUri, setCopiedUri] = useState(false)
@@ -478,6 +478,7 @@ export function SecurityTab({ notify }: { notify: NotifyFn }) {
                       <label className={labelCls}>Admin Email</label>
                       <input
                         type="email"
+                        placeholder="Leave blank to keep existing email"
                         value={adminEmail}
                         onChange={(e) => setAdminEmail(e.target.value)}
                         className={cn(inputCls, 'h-9 text-xs')}

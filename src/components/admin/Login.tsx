@@ -94,7 +94,7 @@ export function Login({ onLogin }: { onLogin: () => void }) {
                   type="email"
                   required
                   autoComplete="email"
-                  placeholder="yash.apar@aecc.ac.in"
+                  placeholder="Enter admin email"
                   value={email}
                   onChange={(e) => {
                     setEmail(e.target.value)

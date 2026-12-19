@@ -962,14 +962,34 @@ function contentApiPlugin(): Plugin {
     })
   }
 
+  const wrapPrintUrls = (
+    server: {
+      printUrls: () => void
+      resolvedUrls: { local: string[] } | null
+      config: { logger: { info: (msg: string) => void } }
+    },
+    fallbackPort: number
+  ) => {
+    const origPrintUrls = server.printUrls.bind(server)
+    server.printUrls = () => {
+      origPrintUrls()
+      const localUrl = server.resolvedUrls?.local?.[0] || `http://127.0.0.1:${fallbackPort}/`
+      const cleanLocal = localUrl.endsWith('/') ? localUrl : `${localUrl}/`
+      server.config.logger.info(`  \x1b[32m➜\x1b[0m  \x1b[1mLive Site:\x1b[0m \x1b[36mhttps://yashapar26.github.io/\x1b[0m`)
+      server.config.logger.info(`  \x1b[32m➜\x1b[0m  \x1b[1mAdmin:\x1b[0m     \x1b[36m${cleanLocal}#admin\x1b[0m`)
+    }
+  }
+
   return {
     name: 'local-content-api',
     configureServer(server) {
       attachAuthAndContentMiddleware(server.middlewares)
+      wrapPrintUrls(server, server.config.server.port || 3000)
     },
     configurePreviewServer(server) {
       attachAuthAndContentMiddleware(server.middlewares)
       attachPreviewCacheAndCompression(server.middlewares)
+      wrapPrintUrls(server, server.config.preview.port || 3000)
     },
   }
 }
