@@ -25,11 +25,9 @@ import {
   getLoginLockout,
   getSessionVersion,
   isAllowlistedCrossOrigin,
-  isTotpConfigured,
   recordFailedLogin,
   recordSecurityEvent,
   verifySameOriginRequest,
-  verifyTotpCode,
 } from './_lib/security.js'
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -43,17 +41,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   switch (req.method) {
     case 'GET': {
-      const mfaEnabled = isTotpConfigured()
       const secret = getSessionSecret()
       if (!secret) {
-        res.status(200).json({ authenticated: false, mfaEnabled })
+        res.status(200).json({ authenticated: false })
         return
       }
       const token = extractRequestSessionToken(req.headers)
       const minVer = await getSessionVersion()
       const session = verifySessionCookieValue(token, secret, minVer)
       if (!session) {
-        res.status(200).json({ authenticated: false, mfaEnabled })
+        res.status(200).json({ authenticated: false })
         return
       }
 
@@ -71,7 +68,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       ])
       res.status(200).json({
         authenticated: true,
-        mfaEnabled,
         csrfToken: refreshed.payload.csrf,
         ...(crossSite ? { sessionToken: refreshed.cookieValue } : {}),
         expiresAt: refreshed.payload.exp,
@@ -118,15 +114,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return
         }
         const pass = typeof obj.password === 'string' ? obj.password : ''
-        const totp = typeof obj.totp === 'string' ? obj.totp : ''
         if (verifyPasswordOnly(pass) !== 'ok') {
           await recordSecurityEvent('reauth_failed', 'medium', 'Invalid passcode during step-up verification', ip)
           res.status(401).json({ error: 'Invalid passcode' })
-          return
-        }
-        if (isTotpConfigured() && !verifyTotpCode(totp)) {
-          await recordSecurityEvent('reauth_failed', 'medium', 'Invalid MFA code during step-up verification', ip)
-          res.status(401).json({ error: 'Valid 6-digit authenticator code required', mfaRequired: true })
           return
         }
         const secret = getSessionSecret()
@@ -166,7 +156,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       const email = typeof obj.email === 'string' ? obj.email : ''
       const password = typeof obj.password === 'string' ? obj.password : ''
-      const totp = typeof obj.totp === 'string' ? obj.totp : ''
 
       const result = verifyAdminCredentials(email, password)
       if (result === 'unconfigured') {
@@ -188,19 +177,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return
       }
 
-      if (isTotpConfigured()) {
-        if (!totp.trim()) {
-          res.status(401).json({ error: 'Two-factor authentication code required', mfaRequired: true })
-          return
-        }
-        if (!verifyTotpCode(totp)) {
-          const nextLock = await recordFailedLogin(ip)
-          await recordSecurityEvent('mfa_failed', 'high', `Invalid 6-digit TOTP code attempt #${nextLock.failures}`, ip)
-          res.status(401).json({ error: 'Invalid authenticator code', mfaRequired: true })
-          return
-        }
-      }
-
       const secret = getSessionSecret()
       if (!secret) {
         res.status(503).json({ error: 'Admin session secret is not configured on the server' })
@@ -218,7 +194,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       await recordSecurityEvent('login_success', 'info', 'Admin signed in successfully', ip)
       res.status(200).json({
         ok: true,
-        mfaEnabled: isTotpConfigured(),
         csrfToken: payload.csrf,
         ...(crossSite ? { sessionToken: cookieValue } : {}),
         expiresAt: payload.exp,

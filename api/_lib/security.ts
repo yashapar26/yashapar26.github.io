@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { Redis } from '@upstash/redis'
@@ -9,7 +9,6 @@ export type SecurityEventType =
   | 'login_success'
   | 'login_failed'
   | 'login_locked'
-  | 'mfa_failed'
   | 'reauth_success'
   | 'reauth_failed'
   | 'logout'
@@ -310,74 +309,6 @@ export async function clearLoginFailures(ip: string): Promise<void> {
       // ignore
     }
   }
-}
-
-/* ---------- RFC 6238 TOTP MFA ---------- */
-
-const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
-
-function decodeBase32(input: string): Buffer | null {
-  const clean = input.toUpperCase().replace(/[\s=-]/g, '')
-  if (!clean || clean.length < 16) return null
-  let bits = 0
-  let value = 0
-  const out: number[] = []
-  for (let i = 0; i < clean.length; i++) {
-    const idx = BASE32_ALPHABET.indexOf(clean[i])
-    if (idx === -1) return null
-    value = (value << 5) | idx
-    bits += 5
-    if (bits >= 8) {
-      out.push((value >>> (bits - 8)) & 0xff)
-      bits -= 8
-    }
-  }
-  return out.length >= 10 ? Buffer.from(out) : null
-}
-
-export function isTotpConfigured(): boolean {
-  const secret = process.env.ADMIN_TOTP_SECRET?.trim() || ''
-  return decodeBase32(secret) !== null
-}
-
-export function generateTotpCodeForCounter(secretBytes: Buffer, counter: number): string {
-  const buf = Buffer.alloc(8)
-  const high = Math.floor(counter / 0x100000000)
-  const low = counter >>> 0
-  buf.writeUInt32BE(high, 0)
-  buf.writeUInt32BE(low, 4)
-  const hmac = createHmac('sha1', secretBytes).update(buf).digest()
-  const offset = hmac[hmac.length - 1] & 0x0f
-  const binCode =
-    ((hmac[offset] & 0x7f) << 24) |
-    ((hmac[offset + 1] & 0xff) << 16) |
-    ((hmac[offset + 2] & 0xff) << 8) |
-    (hmac[offset + 3] & 0xff)
-  return String(binCode % 1_000_000).padStart(6, '0')
-}
-
-export function verifyTotpAgainstSecret(
-  code: string,
-  secretBase32: string,
-  nowMs = Date.now()
-): boolean {
-  const secretBytes = decodeBase32(secretBase32)
-  if (!secretBytes) return false
-  const cleanCode = code.trim()
-  if (!/^\d{6}$/.test(cleanCode)) return false
-  const currentStep = Math.floor(nowMs / 1000 / 30)
-  for (const offset of [-1, 0, 1]) {
-    const candidate = generateTotpCodeForCounter(secretBytes, currentStep + offset)
-    if (constantTimeEqual(cleanCode, candidate)) {
-      return true
-    }
-  }
-  return false
-}
-
-export function verifyTotpCode(code: string, nowMs = Date.now()): boolean {
-  const secret = process.env.ADMIN_TOTP_SECRET?.trim() || ''
-  return verifyTotpAgainstSecret(code, secret, nowMs)
 }
 
 /* ---------- Same-Origin, Allowlisted Cross-Origin & CSRF Validation ---------- */

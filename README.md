@@ -24,7 +24,7 @@
 | **Public Portfolio** | Hero banner with typewriter role cycling, animated scroll-counter stats, interactive Skills & Certifications filters, project showcase modals, Education timeline (B.E. IT + ITI COPA), Resume PDF preview/download, and Formspree contact form. |
 | **Theme & Motion Engine** | **20 built-in presets** (Midnight Aurora, Apple Pure, iOS 26 Liquid Glass Light/Dark, iOS 18 Iridescence, Apple Intelligence Glow, iOS Astronomy, iPhone Desert Titanium, StandBy Night, and more), GPU-composited animations, 60fps canvas particle effects with `visibilitychange` pausing, and synchronous pre-paint hydration via `public/theme-init.js`. |
 | **Admin Control Center (`#admin`)** | Floating Apple Glass Dock navigation, Quick Jump command palette (`Ctrl+K`), live section visibility switches, project thumbnail uploads, custom PDF resume upload, JSON export/import, live theme draft/publish workflow, and a real-time **Security Overview** panel. |
-| **Security Architecture** | Salted `scrypt` / PBKDF2 password hashing, optional RFC 6238 TOTP 2FA, `HttpOnly` cookies + session-bound `x-csrf-token`, cross-origin Bearer fallback with strict `ALLOWED_ORIGINS`, per-IP sliding rate limits + progressive `429` lockouts, step-up re-authentication, strict `script-src 'self'` CSP, and magic-byte image/PDF upload validation. |
+| **Security Architecture** | Salted `scrypt` / PBKDF2 password hashing, `HttpOnly` cookies + session-bound `x-csrf-token`, cross-origin Bearer fallback with strict `ALLOWED_ORIGINS`, per-IP sliding rate limits + progressive `429` lockouts, step-up re-authentication, strict `script-src 'self'` CSP, and magic-byte image/PDF upload validation. |
 
 ---
 
@@ -34,7 +34,7 @@
 flowchart LR
     Visitor["Visitor / Admin Browser"] -->|"Static Bundle (base: /)"| GHPages["GitHub Pages (dist/)"]
     Visitor -->|"Optional Cross-Origin API (HTTPS + CORS + Bearer/CSRF)"| API["Serverless API (api/*.ts / Vite Dev)"]
-    API -->|"Auth + TOTP + Rate Limits"| Auth["api/_lib/auth.ts & security.ts"]
+    API -->|"Auth + CSRF + Rate Limits"| Auth["api/_lib/auth.ts & security.ts"]
     API -->|"Content & Theme Schema Guards"| Schema["contentSchema.ts & themeSchema.ts"]
     API -->|"Production Persistence"| Redis["Upstash Redis KV"]
     API -->|"Local Dev Persistence"| LocalSync["local-sync/ JSON Store"]
@@ -75,13 +75,13 @@ yashapar26.github.io/
 ├── .github/workflows/deploy.yml   # Official GitHub Pages Actions workflow
 ├── api/                           # Optional serverless backend & security helpers
 │   ├── _lib/                      # auth, security, contentSchema, themeSchema, securityPosture
-│   ├── auth.ts                    # Login, TOTP MFA, step-up re-auth & revocation
+│   ├── auth.ts                    # Login, step-up re-auth & session revocation
 │   ├── content.ts                 # Validated portfolio CRUD + Upstash KV sync
 │   ├── security.ts                # Live posture telemetry & session controls
 │   └── theme.ts                   # Draft/publish theme persistence
 ├── public/                        # Static assets, resume PDF, WebP photos, theme-init.js, SEO files
 ├── scripts/
-│   ├── generate-security-env.mjs  # Zero-dep scrypt hash + session/TOTP generator CLI
+│   ├── generate-security-env.mjs  # Zero-dep scrypt hash + session key generator CLI
 │   └── generate_resume.py         # Resume generator utility
 ├── src/
 │   ├── components/                # Public sections, BackgroundAurora, ThemeProvider & Admin Studio
@@ -116,7 +116,7 @@ npm run preview
 | :--- | :--- |
 | `npm run type-check` | Run TypeScript compiler verification (`tsc --noEmit`) |
 | `npm run lint` | Run ESLint across `src/` and `api/` |
-| `npm run security:setup` | Generate salted `scrypt` password hash, 256-bit `ADMIN_SESSION_SECRET`, and `ADMIN_TOTP_SECRET` |
+| `npm run security:setup` | Generate salted `scrypt` password hash and 256-bit `ADMIN_SESSION_SECRET` |
 
 ### Optional Local Admin Backend Configuration
 
@@ -136,7 +136,7 @@ Copy the generated values into gitignored `.env.local` to enable local `#admin` 
 
 > [!TIP]
 > **Global `#admin` Login Across Devices:** To make `https://yashapar26.github.io/#admin` live from any browser:
-> 1. Deploy the `api/` backend once to Vercel (free Hobby tier) with Upstash Redis (`UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`), `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH`, `ADMIN_SESSION_SECRET`, optional `ADMIN_TOTP_SECRET`, and `ALLOWED_ORIGINS=https://yashapar26.github.io`.
+> 1. Deploy the `api/` backend once to Vercel (free Hobby tier) with Upstash Redis (`UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`), `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH`, `ADMIN_SESSION_SECRET`, and `ALLOWED_ORIGINS=https://yashapar26.github.io`.
 > 2. Add `VITE_API_BASE_URL` (your Vercel HTTPS URL) in GitHub **Settings -> Secrets and variables -> Actions -> Variables** and re-run the deployment workflow.
 
 ---

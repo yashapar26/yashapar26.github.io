@@ -7,9 +7,8 @@ const LEGACY_TOKEN_KEY = 'portfolio-admin-sync-token'
 let memoryCsrfToken = ''
 let memoryAdminToken = ''
 let memoryReauthToken = ''
-let cachedMfaEnabled = false
 
-export type LoginStatus = 'ok' | 'invalid' | 'mfa_required' | 'locked' | 'unconfigured' | 'no_backend' | 'network'
+export type LoginStatus = 'ok' | 'invalid' | 'locked' | 'unconfigured' | 'no_backend' | 'network'
 
 export interface LoginResponse {
   status: LoginStatus
@@ -70,10 +69,6 @@ export function getAdminSyncToken(): string | null {
   return memoryAdminToken || null
 }
 
-export function isMfaServerEnabled(): boolean {
-  return cachedMfaEnabled
-}
-
 export function getAdminMutationHeaders(extra: Record<string, string> = {}): Record<string, string> {
   const headers: Record<string, string> = { ...extra }
   const csrf = getCsrfToken()
@@ -88,8 +83,7 @@ export function getAdminMutationHeaders(extra: Record<string, string> = {}): Rec
 export async function loginAdmin(
   email: string,
   password: string,
-  customToken?: string,
-  totp?: string
+  customToken?: string
 ): Promise<LoginResponse> {
   try {
     const res = await fetch(apiUrl('/api/auth'), {
@@ -99,7 +93,6 @@ export async function loginAdmin(
       body: JSON.stringify({
         email: email.trim(),
         password,
-        ...(totp && totp.trim() ? { totp: totp.trim() } : {}),
       }),
     })
 
@@ -116,8 +109,6 @@ export async function loginAdmin(
       ok?: boolean
       csrfToken?: string
       sessionToken?: string
-      mfaEnabled?: boolean
-      mfaRequired?: boolean
       retryAfterSec?: number
       error?: string
     } | null
@@ -127,10 +118,6 @@ export async function loginAdmin(
         status: 'no_backend',
         message: 'Authentication server did not return valid JSON. Verify your connected Backend API URL.',
       }
-    }
-
-    if (typeof payload.mfaEnabled === 'boolean') {
-      cachedMfaEnabled = payload.mfaEnabled
     }
 
     if (res.ok) {
@@ -158,13 +145,6 @@ export async function loginAdmin(
         message: payload.error || 'Too many failed attempts. Please wait before trying again.',
       }
     }
-    if (payload.mfaRequired) {
-      cachedMfaEnabled = true
-      return {
-        status: 'mfa_required',
-        message: payload.error || 'Two-factor authenticator code required.',
-      }
-    }
     return { status: 'invalid', message: payload.error || 'Invalid credentials' }
   } catch {
     return { status: 'network', message: 'Unable to reach authentication server.' }
@@ -172,9 +152,8 @@ export async function loginAdmin(
 }
 
 export async function reauthenticateAdmin(
-  password: string,
-  totp?: string
-): Promise<{ ok: boolean; mfaRequired?: boolean; retryAfterSec?: number; error?: string }> {
+  password: string
+): Promise<{ ok: boolean; retryAfterSec?: number; error?: string }> {
   try {
     const res = await fetch(apiUrl('/api/auth'), {
       method: 'POST',
@@ -183,13 +162,11 @@ export async function reauthenticateAdmin(
       body: JSON.stringify({
         action: 'reauth',
         password,
-        ...(totp && totp.trim() ? { totp: totp.trim() } : {}),
       }),
     })
     const payload = (await res.json().catch(() => ({}))) as {
       ok?: boolean
       reauthToken?: string
-      mfaRequired?: boolean
       retryAfterSec?: number
       error?: string
     }
@@ -201,7 +178,6 @@ export async function reauthenticateAdmin(
     }
     return {
       ok: false,
-      mfaRequired: payload.mfaRequired,
       retryAfterSec: payload.retryAfterSec,
       error: payload.error || `Re-authentication failed (${res.status})`,
     }
@@ -226,12 +202,8 @@ export async function checkServerAuth(): Promise<boolean> {
 
     const data = (await res.json()) as {
       authenticated?: boolean
-      mfaEnabled?: boolean
       csrfToken?: string
       sessionToken?: string
-    }
-    if (typeof data.mfaEnabled === 'boolean') {
-      cachedMfaEnabled = data.mfaEnabled
     }
     const authed = Boolean(data.authenticated)
     if (authed) {

@@ -34,13 +34,10 @@ import {
   getSessionVersion,
   hasDangerousPrototypeKey,
   isAllowlistedCrossOrigin,
-  isTotpConfigured,
   recordFailedLogin,
   recordSecurityEvent,
   stripDangerousKeys,
   verifySameOriginRequest,
-  verifyTotpAgainstSecret,
-  verifyTotpCode,
 } from './api/_lib/security'
 import {
   createScryptPasswordHash,
@@ -209,17 +206,16 @@ function contentApiPlugin(): Plugin {
       }
 
       if (req.method === 'GET') {
-        const mfaEnabled = isTotpConfigured()
         const secret = getSessionSecret()
         if (!secret) {
-          reply(200, { authenticated: false, mfaEnabled })
+          reply(200, { authenticated: false })
           return
         }
         const token = extractRequestSessionToken(req.headers)
         const minVer = await getSessionVersion()
         const session = verifySessionCookieValue(token, secret, minVer)
         if (!session) {
-          reply(200, { authenticated: false, mfaEnabled })
+          reply(200, { authenticated: false })
           return
         }
         const refreshed = signSessionValue(secret, {
@@ -235,7 +231,6 @@ function contentApiPlugin(): Plugin {
         ])
         reply(200, {
           authenticated: true,
-          mfaEnabled,
           csrfToken: refreshed.payload.csrf,
           ...(crossSite ? { sessionToken: refreshed.cookieValue } : {}),
           expiresAt: refreshed.payload.exp,
@@ -304,15 +299,9 @@ function contentApiPlugin(): Plugin {
             return
           }
           const pass = typeof obj.password === 'string' ? obj.password : ''
-          const totp = typeof obj.totp === 'string' ? obj.totp : ''
           if (verifyPasswordOnly(pass) !== 'ok') {
             await recordSecurityEvent('reauth_failed', 'medium', 'Invalid passcode during step-up verification', ip)
             reply(401, { error: 'Invalid passcode' })
-            return
-          }
-          if (isTotpConfigured() && !verifyTotpCode(totp)) {
-            await recordSecurityEvent('reauth_failed', 'medium', 'Invalid MFA code during step-up verification', ip)
-            reply(401, { error: 'Valid 6-digit authenticator code required', mfaRequired: true })
             return
           }
           const secret = getSessionSecret()
@@ -351,7 +340,6 @@ function contentApiPlugin(): Plugin {
 
         const email = typeof obj.email === 'string' ? obj.email : ''
         const password = typeof obj.password === 'string' ? obj.password : ''
-        const totp = typeof obj.totp === 'string' ? obj.totp : ''
         const check = verifyAdminCredentials(email, password)
         if (check === 'unconfigured') {
           reply(503, { error: 'Admin authentication is not configured' })
@@ -372,19 +360,6 @@ function contentApiPlugin(): Plugin {
           return
         }
 
-        if (isTotpConfigured()) {
-          if (!totp.trim()) {
-            reply(401, { error: 'Two-factor authentication code required', mfaRequired: true })
-            return
-          }
-          if (!verifyTotpCode(totp)) {
-            const nextLock = await recordFailedLogin(ip)
-            await recordSecurityEvent('mfa_failed', 'high', `Invalid 6-digit TOTP code attempt #${nextLock.failures}`, ip)
-            reply(401, { error: 'Invalid authenticator code', mfaRequired: true })
-            return
-          }
-        }
-
         const secret = getSessionSecret()
         await clearLoginFailures(ip)
         const sessionVersion = await getSessionVersion()
@@ -396,7 +371,6 @@ function contentApiPlugin(): Plugin {
         await recordSecurityEvent('login_success', 'info', 'Admin signed in successfully', ip)
         reply(200, {
           ok: true,
-          mfaEnabled: isTotpConfigured(),
           csrfToken: payload.csrf,
           ...(crossSite ? { sessionToken: cookieValue } : {}),
           expiresAt: payload.exp,
@@ -488,9 +462,6 @@ function contentApiPlugin(): Plugin {
           }
           const newPass = typeof obj.newPassword === 'string' ? obj.newPassword.trim() : ''
           const sessionSecret = typeof obj.sessionSecret === 'string' ? obj.sessionSecret.trim() : ''
-          const enableTotp = Boolean(obj.enableTotp)
-          const totpSecret = typeof obj.totpSecret === 'string' ? obj.totpSecret.trim() : ''
-          const testTotp = typeof obj.testTotp === 'string' ? obj.testTotp.trim() : ''
           const adminEmail =
             typeof obj.email === 'string' && obj.email.trim()
               ? obj.email.trim().toLowerCase()
@@ -504,19 +475,12 @@ function contentApiPlugin(): Plugin {
             reply(400, { error: 'Invalid session signing secret format.' })
             return
           }
-          if (enableTotp && !verifyTotpAgainstSecret(testTotp, totpSecret)) {
-            reply(400, { error: 'Enter the current 6-digit code from your authenticator app to confirm 2FA setup.' })
-            return
-          }
 
           const passwordHash = createScryptPasswordHash(newPass)
           const updates: Record<string, string> = {
             ADMIN_EMAIL: adminEmail,
             ADMIN_PASSWORD_HASH: passwordHash,
             ADMIN_SESSION_SECRET: sessionSecret,
-          }
-          if (enableTotp) {
-            updates.ADMIN_TOTP_SECRET = totpSecret
           }
 
           writeLocalEnvOverrides(updates)
@@ -529,7 +493,7 @@ function contentApiPlugin(): Plugin {
           await recordSecurityEvent(
             'content_updated',
             'info',
-            `Hardened local credentials saved to .env.local (scrypt hash, session secret${enableTotp ? ', TOTP 2FA' : ''})`,
+            'Hardened local credentials saved to .env.local (scrypt hash, session secret)',
             ip
           )
           const report = await buildSecurityPostureReport(req.headers)

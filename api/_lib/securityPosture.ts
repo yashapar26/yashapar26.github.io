@@ -11,7 +11,6 @@ import {
   getSecurityEvents,
   getSessionVersion,
   isKvConfigured,
-  isTotpConfigured,
   type SecurityEventEntry,
 } from './security.js'
 
@@ -50,7 +49,6 @@ export interface SecurityPostureReport {
   computedAt: string
   environment: 'vercel-production' | 'local-runtime'
   httpsDetected: boolean
-  mfaEnabled: boolean
   kvConfigured: boolean
   sessionVersion: number
   ttlSeconds: number
@@ -88,7 +86,6 @@ export async function buildSecurityPostureReport(
   const usingFallback = isUsingDefaultLocalFallback()
   const hasSessionSecret = Boolean(getSessionSecret())
   const dedicatedSecret = hasDedicatedSessionSecret()
-  const mfaEnabled = isTotpConfigured()
   const kvConfigured = isKvConfigured()
   const httpsDetected = isHttpsRequest(headers)
   const isProd = Boolean(process.env.VERCEL)
@@ -125,19 +122,6 @@ export async function buildSecurityPostureReport(
       remediation: dedicatedSecret
         ? undefined
         : 'Set a 32+ byte random ADMIN_SESSION_SECRET in Vercel Project Settings -> Environment Variables.',
-    },
-    {
-      id: 'mfa_totp',
-      category: 'Authentication',
-      title: 'Multi-Factor Authentication (TOTP RFC 6238)',
-      status: mfaEnabled ? 'pass' : 'warn',
-      severity: mfaEnabled ? 'info' : 'medium',
-      summary: mfaEnabled
-        ? '6-digit TOTP verification enforced on login and sensitive step-up actions.'
-        : 'Optional TOTP MFA is supported by the backend but ADMIN_TOTP_SECRET is not set yet.',
-      remediation: mfaEnabled
-        ? undefined
-        : 'Set ADMIN_TOTP_SECRET (Base32) in server environment variables and enroll it in your authenticator app.',
     },
     {
       id: 'session_csrf',
@@ -227,7 +211,6 @@ export async function buildSecurityPostureReport(
     computedAt: new Date().toISOString(),
     environment: isProd ? 'vercel-production' : 'local-runtime',
     httpsDetected,
-    mfaEnabled,
     kvConfigured,
     sessionVersion,
     ttlSeconds: SESSION_TTL_SECONDS,

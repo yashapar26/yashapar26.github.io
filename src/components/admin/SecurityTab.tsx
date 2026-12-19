@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
-  AlertTriangle, Check, CheckCircle2, Copy, KeyRound, Lock, RefreshCw, Shield,
+  AlertTriangle, CheckCircle2, KeyRound, Lock, RefreshCw, Shield,
   ShieldAlert, ShieldCheck, Trash2, Wrench, XCircle,
 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
-import { Switch } from '@/components/ui/Switch'
 import { apiUrl, getApiCredentialsMode } from '@/lib/apiBase'
 import {
-  getAdminMutationHeaders, isMfaServerEnabled, logoutAdmin, reauthenticateAdmin, syncCsrfToken,
+  getAdminMutationHeaders, logoutAdmin, reauthenticateAdmin, syncCsrfToken,
 } from '@/lib/adminAuth'
 import { cn } from '@/lib/utils'
 import { cardSurfaceCls, inputCls, labelCls, SectionHeader } from './AdminUi'
@@ -38,7 +37,6 @@ interface SecurityPostureReport {
   computedAt: string
   environment: 'vercel-production' | 'local-runtime'
   httpsDetected: boolean
-  mfaEnabled: boolean
   kvConfigured: boolean
   sessionVersion: number
   ttlSeconds: number
@@ -65,8 +63,6 @@ interface SecurityPostureReport {
 
 interface SetupDraftKeys {
   sessionSecret: string
-  totpSecret: string
-  otpAuthUri: string
 }
 
 const statusIcon = {
@@ -89,22 +85,17 @@ export function SecurityTab({ notify }: { notify: NotifyFn }) {
 
   const [pendingAction, setPendingAction] = useState<'revoke_sessions' | 'clear_events' | null>(null)
   const [reauthPass, setReauthPass] = useState('')
-  const [reauthTotp, setReauthTotp] = useState('')
   const [actionBusy, setActionBusy] = useState(false)
   const [actionErr, setActionErr] = useState('')
 
-  // Guided local credentials & 2FA hardening drawer
+  // Guided local credentials hardening drawer
   const [wizardOpen, setWizardOpen] = useState(false)
   const [wizardBusy, setWizardBusy] = useState(false)
   const [wizardErr, setWizardErr] = useState('')
   const [draftKeys, setDraftKeys] = useState<SetupDraftKeys | null>(null)
   const [currentPass, setCurrentPass] = useState('')
-  const [currentTotp, setCurrentTotp] = useState('')
   const [newPass, setNewPass] = useState('')
   const [adminEmail, setAdminEmail] = useState('')
-  const [enableTotp, setEnableTotp] = useState(true)
-  const [testTotp, setTestTotp] = useState('')
-  const [copiedUri, setCopiedUri] = useState(false)
 
   const loadPosture = useCallback(async () => {
     setLoading(true)
@@ -149,13 +140,9 @@ export function SecurityTab({ notify }: { notify: NotifyFn }) {
       setWizardErr('Choose a new passcode between 6 and 20 characters.')
       return
     }
-    if (enableTotp && (!/^\d{6}$/.test(testTotp.trim()))) {
-      setWizardErr('Add the secret to your authenticator app and enter the 6-digit code first so you do not get locked out.')
-      return
-    }
 
     setWizardBusy(true)
-    const stepUp = await reauthenticateAdmin(currentPass, currentTotp)
+    const stepUp = await reauthenticateAdmin(currentPass)
     if (!stepUp.ok) {
       setWizardBusy(false)
       setWizardErr(stepUp.error || 'Current passcode verification failed.')
@@ -188,9 +175,6 @@ export function SecurityTab({ notify }: { notify: NotifyFn }) {
         email: adminEmail.trim(),
         newPassword: newPass.trim(),
         sessionSecret: keys.sessionSecret,
-        enableTotp,
-        totpSecret: keys.totpSecret,
-        testTotp: testTotp.trim(),
       }),
     })
     const payload = (await res.json().catch(() => ({}))) as {
@@ -208,9 +192,7 @@ export function SecurityTab({ notify }: { notify: NotifyFn }) {
     if (payload.report) setReport(payload.report)
     setWizardOpen(false)
     setCurrentPass('')
-    setCurrentTotp('')
     setNewPass('')
-    setTestTotp('')
     setDraftKeys(null)
     notify('Credentials & signing keys saved to .env.local')
   }
@@ -235,7 +217,7 @@ export function SecurityTab({ notify }: { notify: NotifyFn }) {
         setActionErr('Enter your admin passcode to confirm this sensitive action.')
         return
       }
-      const stepUp = await reauthenticateAdmin(reauthPass, reauthTotp)
+      const stepUp = await reauthenticateAdmin(reauthPass)
       if (!stepUp.ok) {
         setActionBusy(false)
         setActionErr(stepUp.error || 'Step-up verification failed.')
@@ -254,7 +236,6 @@ export function SecurityTab({ notify }: { notify: NotifyFn }) {
     const finished = pendingAction
     setPendingAction(null)
     setReauthPass('')
-    setReauthTotp('')
 
     if (finished === 'revoke_sessions') {
       notify('All active sessions revoked — signing out')
@@ -268,9 +249,7 @@ export function SecurityTab({ notify }: { notify: NotifyFn }) {
 
   const hasCredentialWarn = Boolean(
     report?.checks.some(
-      (c) =>
-        (c.id === 'auth_credentials' || c.id === 'session_signing_key' || c.id === 'mfa_totp') &&
-        c.status !== 'pass'
+      (c) => (c.id === 'auth_credentials' || c.id === 'session_signing_key') && c.status !== 'pass'
     )
   )
 
@@ -285,7 +264,7 @@ export function SecurityTab({ notify }: { notify: NotifyFn }) {
     <div className="space-y-5">
       <SectionHeader
         title="Security Overview"
-        description="Live runtime verification of authentication, MFA, sessions, input guards, dependencies, and recent security events."
+        description="Live runtime verification of authentication, sessions, input guards, dependencies, and recent security events."
         extra={
           <Button variant="outline" size="sm" className="h-9" onClick={() => void loadPosture()} disabled={loading}>
             <RefreshCw className={cn('h-3.5 w-3.5 mr-1.5', loading && 'animate-spin')} />
@@ -303,7 +282,7 @@ export function SecurityTab({ notify }: { notify: NotifyFn }) {
       {report && (
         <>
           {/* Verified Summary Metrics */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Card className={cardSurfaceCls}>
               <CardContent className="p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Verified Checks</p>
@@ -312,23 +291,6 @@ export function SecurityTab({ notify }: { notify: NotifyFn }) {
                 </p>
                 <p className="text-[11px] text-muted-foreground mt-0.5">
                   {report.summary.warn} warnings · {report.summary.fail} failures
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className={cardSurfaceCls}>
-              <CardContent className="p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">MFA (TOTP 2FA)</p>
-                <p
-                  className={cn(
-                    'text-lg font-bold mt-1',
-                    report.mfaEnabled ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'
-                  )}
-                >
-                  {report.mfaEnabled ? 'Enforced' : 'Not Configured'}
-                </p>
-                <p className="text-[11px] text-muted-foreground mt-0.5">
-                  {report.mfaEnabled ? 'RFC 6238 active' : 'Set ADMIN_TOTP_SECRET'}
                 </p>
               </CardContent>
             </Card>
@@ -427,7 +389,7 @@ export function SecurityTab({ notify }: { notify: NotifyFn }) {
                     className="h-7 px-2.5 text-xs ml-1"
                     onClick={openHardeningWizard}
                   >
-                    <Wrench className="h-3 w-3 mr-1" /> Configure Keys &amp; 2FA
+                    <Wrench className="h-3 w-3 mr-1" /> Configure Keys
                   </Button>
                 )}
               </div>
@@ -436,7 +398,7 @@ export function SecurityTab({ notify }: { notify: NotifyFn }) {
               {wizardOpen && report.environment === 'local-runtime' && (
                 <div className="rounded-xl border border-primary/40 bg-primary/5 p-4 space-y-3 mb-3">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-sm font-semibold">Configure Local Salted Hash, Session Key &amp; 2FA (.env.local)</p>
+                    <p className="text-sm font-semibold">Configure Local Salted Hash &amp; Session Key (.env.local)</p>
                     <button
                       type="button"
                       onClick={() => setWizardOpen(false)}
@@ -460,20 +422,6 @@ export function SecurityTab({ notify }: { notify: NotifyFn }) {
                         className={cn(inputCls, 'h-9 text-xs')}
                       />
                     </div>
-                    {(report.mfaEnabled || isMfaServerEnabled()) && (
-                      <div>
-                        <label className={labelCls}>Current 2FA Code</label>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          maxLength={6}
-                          placeholder="6-digit code"
-                          value={currentTotp}
-                          onChange={(e) => setCurrentTotp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                          className={cn(inputCls, 'h-9 font-mono text-xs')}
-                        />
-                      </div>
-                    )}
                     <div>
                       <label className={labelCls}>Admin Email</label>
                       <input
@@ -497,86 +445,6 @@ export function SecurityTab({ notify }: { notify: NotifyFn }) {
                       />
                     </div>
                   </div>
-
-                  <div className="flex items-center justify-between pt-1">
-                    <div>
-                      <p className="text-xs font-semibold">Enable RFC 6238 Authenticator App (2FA)</p>
-                      <p className="text-[11px] text-muted-foreground">Recommended: requires 6-digit TOTP on sign-in</p>
-                    </div>
-                    <Switch checked={enableTotp} onCheckedChange={setEnableTotp} />
-                  </div>
-
-                  {enableTotp && (
-                    <div className="rounded-lg border border-border/60 bg-background/60 p-3 space-y-2">
-                      {!draftKeys ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-8 text-xs"
-                          disabled={wizardBusy}
-                          onClick={() => {
-                            void (async () => {
-                              setWizardErr('')
-                              if (!currentPass.trim()) {
-                                setWizardErr('Enter your current passcode first to generate a 2FA secret.')
-                                return
-                              }
-                              const step = await reauthenticateAdmin(currentPass, currentTotp)
-                              if (!step.ok) {
-                                setWizardErr(step.error || 'Verification failed')
-                                return
-                              }
-                              const r = await fetch(apiUrl('/api/security'), {
-                                method: 'POST',
-                                headers: getAdminMutationHeaders({ 'Content-Type': 'application/json' }),
-                                credentials: getApiCredentialsMode(),
-                                body: JSON.stringify({ action: 'preview_setup_keys' }),
-                              })
-                              if (r.ok) {
-                                const d = (await r.json()) as SetupDraftKeys
-                                setDraftKeys(d)
-                              } else {
-                                setWizardErr('Could not generate 2FA keys.')
-                              }
-                            })()
-                          }}
-                        >
-                          Generate 2FA Secret &amp; Signing Key
-                        </Button>
-                      ) : (
-                        <>
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-xs font-mono break-all">Base32 Secret: {draftKeys.totpSecret}</span>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="h-7 px-2 text-xs"
-                              onClick={() => {
-                                void navigator.clipboard.writeText(draftKeys.otpAuthUri)
-                                setCopiedUri(true)
-                                setTimeout(() => setCopiedUri(false), 1800)
-                              }}
-                            >
-                              {copiedUri ? <Check className="h-3 w-3 mr-1" /> : <Copy className="h-3 w-3 mr-1" />}
-                              Copy otpauth URI
-                            </Button>
-                          </div>
-                          <div>
-                            <label className={labelCls}>Verify 6-digit code from Authenticator App</label>
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              maxLength={6}
-                              placeholder="Enter 6-digit code to verify before saving"
-                              value={testTotp}
-                              onChange={(e) => setTestTotp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                              className={cn(inputCls, 'h-9 max-w-xs font-mono text-xs')}
-                            />
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  )}
 
                   {wizardErr && <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">{wizardErr}</p>}
 
@@ -667,8 +535,7 @@ export function SecurityTab({ notify }: { notify: NotifyFn }) {
               {pendingAction && (
                 <div className="rounded-xl border border-primary/35 bg-primary/5 p-3.5 space-y-2.5">
                   <p className="text-xs font-semibold">
-                    Step-up verification required ({pendingAction === 'revoke_sessions' ? 'Revoke all sessions' : 'Clear audit log'}) — confirm passcode
-                    {report.mfaEnabled || isMfaServerEnabled() ? ' & 2FA code' : ''}:
+                    Step-up verification required ({pendingAction === 'revoke_sessions' ? 'Revoke all sessions' : 'Clear audit log'}) — confirm passcode:
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <input
@@ -678,17 +545,6 @@ export function SecurityTab({ notify }: { notify: NotifyFn }) {
                       onChange={(e) => setReauthPass(e.target.value)}
                       className={cn(inputCls, 'h-9 max-w-xs text-xs')}
                     />
-                    {(report.mfaEnabled || isMfaServerEnabled()) && (
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        placeholder="6-digit 2FA"
-                        value={reauthTotp}
-                        onChange={(e) => setReauthTotp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                        className={cn(inputCls, 'h-9 w-32 font-mono text-xs')}
-                      />
-                    )}
                     <Button size="sm" className="h-9" disabled={actionBusy} onClick={() => void executeProtectedAction()}>
                       {actionBusy ? 'Verifying…' : 'Authorize'}
                     </Button>
@@ -701,7 +557,6 @@ export function SecurityTab({ notify }: { notify: NotifyFn }) {
                         setPendingAction(null)
                         setActionErr('')
                         setReauthPass('')
-                        setReauthTotp('')
                       }}
                     >
                       Cancel

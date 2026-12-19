@@ -2,36 +2,13 @@ import { randomBytes, scryptSync } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
-const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
-
-export function generateBase32Secret(byteLen = 20): string {
-  const bytes = randomBytes(byteLen)
-  let bits = 0
-  let value = 0
-  let out = ''
-  for (const byte of bytes) {
-    value = (value << 8) | byte
-    bits += 8
-    while (bits >= 5) {
-      out += BASE32_ALPHABET[(value >>> (bits - 5)) & 31]
-      bits -= 5
-    }
-  }
-  if (bits > 0) out += BASE32_ALPHABET[(value << (5 - bits)) & 31]
-  return out
-}
-
 export function generateDraftSecuritySecrets(): {
   sessionSecret: string
-  totpSecret: string
   adminToken: string
-  otpAuthUri: string
 } {
   const sessionSecret = randomBytes(32).toString('hex')
-  const totpSecret = generateBase32Secret(20)
   const adminToken = randomBytes(24).toString('base64url')
-  const otpAuthUri = `otpauth://totp/YashAparPortfolio:admin?secret=${totpSecret}&issuer=YashAparPortfolio`
-  return { sessionSecret, totpSecret, adminToken, otpAuthUri }
+  return { sessionSecret, adminToken }
 }
 
 export function createScryptPasswordHash(password: string): string {

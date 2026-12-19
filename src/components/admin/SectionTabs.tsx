@@ -10,7 +10,7 @@ import {
   useContent, type AboutContent, type AboutIconKey, type ContactInfo,
   type HeroContent, type Profile, type SectionKey, type SiteConfig,
 } from '@/context/ContentContext'
-import { isMfaServerEnabled, reauthenticateAdmin } from '@/lib/adminAuth'
+import { reauthenticateAdmin } from '@/lib/adminAuth'
 import { cn, generateId, verifyUploadedFileSignature } from '@/lib/utils'
 import { cardSurfaceCls, inputCls, labelCls, SectionHeader, TagListEditor } from './AdminUi'
 
@@ -1079,10 +1079,8 @@ export function DataTab({ notify }: { notify: NotifyFn }) {
 function DangerResetBox({ c, notify }: { c: ReturnType<typeof useContent>; notify: NotifyFn }) {
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [pass, setPass] = useState('')
-  const [totp, setTotp] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const showTotp = isMfaServerEnabled()
 
   const executeReset = async () => {
     setBusy(true)
@@ -1092,7 +1090,6 @@ function DangerResetBox({ c, notify }: { c: ReturnType<typeof useContent>; notif
       setBusy(false)
       setConfirmOpen(false)
       setPass('')
-      setTotp('')
       notify('Reset all content to defaults')
       return
     }
@@ -1106,7 +1103,7 @@ function DangerResetBox({ c, notify }: { c: ReturnType<typeof useContent>; notif
       setErr('Enter your admin passcode to authorize resetting all data.')
       return
     }
-    const reauth = await reauthenticateAdmin(pass, totp)
+    const reauth = await reauthenticateAdmin(pass)
     if (!reauth.ok) {
       setBusy(false)
       setErr(reauth.error || 'Verification failed')
@@ -1117,7 +1114,6 @@ function DangerResetBox({ c, notify }: { c: ReturnType<typeof useContent>; notif
     if (retry.ok) {
       setConfirmOpen(false)
       setPass('')
-      setTotp('')
       notify('Reset all content to defaults')
     } else {
       setErr(retry.error || 'Reset failed after verification')
@@ -1143,7 +1139,7 @@ function DangerResetBox({ c, notify }: { c: ReturnType<typeof useContent>; notif
   return (
     <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-3.5 space-y-2.5">
       <p className="text-xs font-semibold text-destructive">
-        Confirm permanent reset — enter admin passcode{showTotp ? ' & 2FA code' : ''}:
+        Confirm permanent reset — enter admin passcode:
       </p>
       <div className="flex flex-wrap gap-2">
         <input
@@ -1153,17 +1149,6 @@ function DangerResetBox({ c, notify }: { c: ReturnType<typeof useContent>; notif
           onChange={(e) => setPass(e.target.value)}
           className={cn(inputCls, 'h-9 max-w-xs text-xs')}
         />
-        {showTotp && (
-          <input
-            type="text"
-            inputMode="numeric"
-            maxLength={6}
-            placeholder="6-digit 2FA"
-            value={totp}
-            onChange={(e) => setTotp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-            className={cn(inputCls, 'h-9 w-32 font-mono text-xs')}
-          />
-        )}
         <Button variant="destructive" size="sm" className="h-9" disabled={busy} onClick={() => void executeReset()}>
           {busy ? 'Resetting…' : 'Confirm Reset'}
         </Button>
@@ -1175,7 +1160,6 @@ function DangerResetBox({ c, notify }: { c: ReturnType<typeof useContent>; notif
           onClick={() => {
             setConfirmOpen(false)
             setPass('')
-            setTotp('')
             setErr('')
           }}
         >
